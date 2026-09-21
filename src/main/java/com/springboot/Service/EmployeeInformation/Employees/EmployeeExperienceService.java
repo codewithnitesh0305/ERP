@@ -8,5 +8,5 @@ import java.util.Set;
 
 public interface EmployeeExperienceService {
 
-    public void saveUpdateExperienceDetails(List<EmployeeExperienceDto> employeeExperienceDtoList, Set<Long> deletedEmployeeExperienceIds, Long employeeId, Long currentEmployeeId, String currentDateTime) throws IOException;
+    void saveUpdateExperienceDetails(List<EmployeeExperienceDto> employeeExperienceDtoList, Set<Long> deletedEmployeeExperienceIds, Long employeeId, Long currentEmployeeId, String currentDateTime) throws IOException;
 }

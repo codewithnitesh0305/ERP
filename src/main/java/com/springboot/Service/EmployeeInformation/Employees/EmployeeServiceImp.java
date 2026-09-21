@@ -10,12 +10,11 @@ import com.springboot.Model.EmployeeInformation.Setup.EmployeeDocument;
 import com.springboot.Model.Organizations.Salutation;
 import com.springboot.Model.User.Users;
 import com.springboot.Repository.CustomRepo.CustomRepo;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeDocumentSubmissionRepository;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeRepository;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeStaticQuery;
+import com.springboot.Repository.EmployeeInformation.Employees.*;
 import com.springboot.Repository.EmployeeInformation.Setup.EmployeeDocumentRepository;
 import com.springboot.Repository.Organization.*;
 import com.springboot.Repository.User.UserRepository;
+import com.springboot.Service.Authentication.CurrentUserService;
 import com.springboot.Service.Cloudinary.FileManager;
 import com.springboot.Service.EmployeeInformation.Setup.EmployeeAutoNumberSchemeService;
 import com.springboot.Utility.ApiResponse;
@@ -39,7 +38,6 @@ public class EmployeeServiceImp implements EmployeeService{
     private final EmployeeRepository employeeRepository;
     private final UserRepository userRepository;
     private final EmployeeDocumentRepository employeeDocumentRepository;
-    private final EmployeeDocumentSubmissionRepository employeeDocumentSubmissionRepository;
     private final FinancialYearRepository financialYearRepository;
     private final CustomRepo customRepo;
     private final SalutationRepository salutationRepository;
@@ -54,6 +52,8 @@ public class EmployeeServiceImp implements EmployeeService{
     private final EmployeeExperienceService employeeExperienceService;
     private final EmployeeQualificationService employeeQualificationService;
     private final EmployeeDocumentSubmissionService employeeDocumentSubmissionService;
+    private final EmployeeQualificationRepo employeeQualificationRepo;
+    private final EmployeeExperienceRepo employeeExperienceRepo;
 
     @Override
     @Transactional
@@ -70,6 +70,7 @@ public class EmployeeServiceImp implements EmployeeService{
             String employeeCode = Utilities.stringValue(dto.getEmployeeCode());
             Long currentEmployeeId = Utilities.currentEmployeeId();
             String currentDateTime = Utilities.getCurrentDateTime();
+            Long branchId = Utilities.currentBranchId();
 
             if (employeeContactCode != null && !employeeContactCode.isEmpty()) {
                 Integer lengthByContactCode = customRepo.getContactNoLengthByContactCode(employeeContactCode);
@@ -121,7 +122,7 @@ public class EmployeeServiceImp implements EmployeeService{
                     }
                 }
             }
-            employees = setEmployeesData(employees,dto,employeeCode,currentEmployeeId,currentDateTime);
+            employees = setEmployeesData(employees,dto,branchId,employeeCode,currentEmployeeId,currentDateTime);
             Long employeeId = employeeRepository.save(employees).getId();
             employeeDocumentSubmissionService.saveUpdateDocumentDetails(dto, employeeId,currentEmployeeId,currentDateTime);
             employeeQualificationService.saveUpdateQualificationDetails(dto.getEmployeeQualificationList(),dto.getDeletedEmployeeQualificationIds(),employeeId,currentEmployeeId,currentDateTime);
@@ -136,7 +137,7 @@ public class EmployeeServiceImp implements EmployeeService{
     private void saveUpdateUser(EmployeeDto dto, Long employeeId,Long currentEmployeeId,String currentDateTime) {
         String emailId = dto.getEmailId();
         Users users = emailId == null ? new Users() : userRepository.findByEmailId(dto.getEmailId()).orElseThrow(() -> new ResourceNotFoundException("User id not found."));
-        users.setEmailId(dto.getEmailId());
+        users.setEmailId(Utilities.stringNullValue(dto.getEmailId()));
         users.setEmployeeId(employeeId);
         if(users.getId() == null) users.setPassword(passwordEncoder.encode("Employee@123"));
         users.setCreatedBy(currentEmployeeId);
@@ -144,9 +145,10 @@ public class EmployeeServiceImp implements EmployeeService{
         userRepository.save(users);
     }
 
-    public Employees setEmployeesData(Employees employees,EmployeeDto dto,String employeeCode,Long currentEmployeeId,String currentDateTime) throws IOException {
+    public Employees setEmployeesData(Employees employees,EmployeeDto dto,Long branchId,String employeeCode,Long currentEmployeeId,String currentDateTime) throws IOException {
         // Basic Details
         Long id = dto.getId();
+        employees.setBranchId(branchId);
         employees.setEmployeeCode(employeeCode);
         employees.setFinancialYearId(Utilities.longValue(dto.getFinancialYearId()));
         employees.setSalutationId(Utilities.longValue(dto.getSalutationId()));
@@ -239,10 +241,6 @@ public class EmployeeServiceImp implements EmployeeService{
     }
 
 
-
-
-
-
     @Override
     public Map<String, Object> getAllEmployees(Map<String, Object> param, HttpServletRequest request) {
         Map<String,Object> result_map = new LinkedHashMap<>();
@@ -253,11 +251,12 @@ public class EmployeeServiceImp implements EmployeeService{
             Long designationId = Utilities.longValue(param.get("designationId"));
             Long genderId = Utilities.longValue(param.get("genderId"));
             Long financialYearId = Utilities.longValue(param.get("financialYearId"));
+            Long branchId = Utilities.currentBranchId();
 
             if(financialYearId == null){
                 financialYearId = financialYearRepository.findIdByIsActiveTrue();
             }
-            StringBuilder filter = new StringBuilder("(emp.releasing_date IS NULL OR emp.releasing_date <= CURRENT_DATE())");
+            StringBuilder filter = new StringBuilder("(emp.releasing_date IS NULL OR emp.releasing_date <= CURRENT_DATE())").append(" and emp.branch_id = '").append(branchId).append("' ");
             if(employeeTypeId != null){
                 filter.append(" and emp.employee_type_id = ").append(employeeTypeId);
             }
@@ -322,8 +321,13 @@ public class EmployeeServiceImp implements EmployeeService{
         Map<String,Object> result_map = new LinkedHashMap<>();
         try{
             if(id == null) throw new ValidationException("Employee not found.");
+            Long branchId = Utilities.currentBranchId();
             List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_DATA_QUERY, "emp.id = "+ id, null, "emp.created_on desc",null);
+            List<Map<String, Object>> employeeQualificationList = employeeQualificationRepo.findByEmployeeIdAndBranchId(id, branchId);
+            List<Map<String, Object>> employeeExperienceList = employeeExperienceRepo.findByEmployeeIdAndBranchId(id, branchId);
             result_map.put("employee",employeeMapList);
+            result_map.put("employeeQualificationList",employeeQualificationList);
+            result_map.put("employeeExperienceList",employeeExperienceList);
             return result_map;
         }catch (Exception ex){
             throw new RuntimeException("Something went wrong: "+ ex.getMessage());
@@ -335,6 +339,7 @@ public class EmployeeServiceImp implements EmployeeService{
         if (id == null) {
             throw new RuntimeException("Kindly select at least one employee.");
         }
+        Long branchId = Utilities.currentBranchId();
         Map<String, Object> employeePreviewMap = new LinkedHashMap<>();
         Map<Long, String> salutationMap = salutationRepository.findAll().stream().collect(Collectors.toMap(Salutation::getId, Salutation::getName));
         List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_PREVIEW_QUERY, "emp.id = " + id, null, "emp.created_on desc",null);
@@ -419,6 +424,11 @@ public class EmployeeServiceImp implements EmployeeService{
             employeePreviewMap.put("correspondingState",Utilities.stringValue(employeeMap.get("correspondingState")));
             employeePreviewMap.put("correspondingCity",Utilities.stringValue(employeeMap.get("correspondingCity")));
             employeePreviewMap.put("correspondingPinCode",Utilities.stringValue(employeeMap.get("correspondingPinCode")));
+
+            List<Map<String, Object>> employeeQualificationList = employeeQualificationRepo.findByEmployeeIdAndBranchId(id, branchId);
+            List<Map<String, Object>> employeeExperienceList = employeeExperienceRepo.findByEmployeeIdAndBranchId(id, branchId);
+            employeePreviewMap.put("employeeQualificationList",employeeQualificationList);
+            employeePreviewMap.put("employeeExperienceList",employeeExperienceList);
         }
 
         return employeePreviewMap;

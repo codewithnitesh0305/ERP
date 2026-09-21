@@ -1,5 +1,6 @@
 package com.springboot.Utility;
 
+import com.springboot.Service.Authentication.CurrentUserService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
@@ -157,10 +158,10 @@ public class Utilities {
     }
 
     public static Long currentEmployeeId(){
-        return null;
+        return CurrentUserService.getEmployeeId();
     }
     public static Long currentBranchId(){
-        return null;
+        return CurrentUserService.getBranchId();
     }
 
     public static String generateOtp(){
