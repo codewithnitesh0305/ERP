@@ -21,17 +21,24 @@ public class CustomRepo {
     }
 
     public List<Map<String,Object>> getAllCountry(){
-        String query = "Select id as value, name as label from country";
+        String query = "Select id,name from country";
         return Utilities.getToupleRecordsWithObjects(entityManager,query,null);
     }
 
-    public List<Map<String,Object>> getAllStates(){
-        String query = "Select id as value, name as label,country_id as countryId from state";
+    public List<Map<String,Object>> getAllStates(String filter){
+        filter = Utilities.filterValue(filter);
+        String query = "Select id,name from state" + filter;
         return Utilities.getToupleRecordsWithObjects(entityManager,query,null);
     }
 
-    public List<Map<String,Object>> getAllCity(){
-        String query = "Select id as value, name as label,state_id as stateId from city";
+    public List<Map<String,Object>> getAllCity(String filter){
+        filter = Utilities.filterValue(filter);
+        String query = "Select id,name from city" + filter;
+        return Utilities.getToupleRecordsWithObjects(entityManager,query,null);
+    }
+
+    public List<Map<String,Object>> getCurrency(){
+        String query = "Select id,short_name as name from currency";
         return Utilities.getToupleRecordsWithObjects(entityManager,query,null);
     }
 

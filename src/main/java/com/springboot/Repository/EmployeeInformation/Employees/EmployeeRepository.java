@@ -33,11 +33,14 @@ public interface EmployeeRepository extends JpaRepository<Employees,Long> {
         deg.name AS designationName,
         branch.organization_id AS organizationId,
         branch.organization_name AS branchName,
-        branch.branch_logo AS branchLogo
+        branch.branch_logo AS branchLogo,
+        org.organization_logo as organizationLogo,
+        org.name as organizationName
     FROM employees emp
     LEFT JOIN organization_department dep ON dep.id = emp.department_id
     LEFT JOIN organization_designation deg ON deg.id = emp.designation_id
     INNER JOIN organization_branch branch ON branch.id = emp.branch_id
+    INNER JOIN organizations org ON org.id = branch.organization_id
     WHERE emp.email_id = :emailId
     """)
     Map<String, Object> getEmployeeDetails(@Param("emailId") String emailId);

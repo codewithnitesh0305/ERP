@@ -67,7 +67,9 @@ public class AuthenticationServiceImp implements AuthenticationService{
         organizationDetails.put("organizationId", organizationId);
         organizationDetails.put("branchId", branchId);
         organizationDetails.put("branchName",Utilities.stringValue(employeeDetailMap.get("branchName")));
+        organizationDetails.put("organizationName",Utilities.stringValue(employeeDetailMap.get("organizationName")));
         organizationDetails.put("branchLogo", Utilities.getServingUrlFromImageString(Utilities.stringValue(employeeDetailMap.get("branchLogo"))));
+        organizationDetails.put("organizationLogo", Utilities.getServingUrlFromImageString(Utilities.stringValue(employeeDetailMap.get("organizationLogo"))));
         Map<String, Object> userDetails = new LinkedHashMap<>();
         userDetails.put("userId", users.getId());
         userDetails.put("employeeId", employeeId);

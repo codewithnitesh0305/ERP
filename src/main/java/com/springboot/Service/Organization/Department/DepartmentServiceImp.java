@@ -23,7 +23,7 @@ public class DepartmentServiceImp implements DepartmentService{
     public ResponseEntity<?> saveUpdateDepartment(Map<String, Object> parma, HttpServletRequest request) {
         try{
             Long departmentId = Utilities.longValue(parma.get("id"));
-            String departmentName = Utilities.stringValue(parma.get("departmentName"));
+            String departmentName = Utilities.stringValue(parma.get("name"));
 
             if(departmentName.isEmpty()){
                 return ApiResponse.apiValidation("Department is required.");
@@ -56,7 +56,7 @@ public class DepartmentServiceImp implements DepartmentService{
         Map<String,Object> result_map = new LinkedHashMap<>();
         String fts = Utilities.stringValue(param.get("fts"));
         List<Map<String,Object>> departmentList = departmentRepository.getAllDepartment(fts);
-        result_map.put("departmentList",departmentList);
+        result_map.put("data_array",departmentList);
         return result_map;
     }
 

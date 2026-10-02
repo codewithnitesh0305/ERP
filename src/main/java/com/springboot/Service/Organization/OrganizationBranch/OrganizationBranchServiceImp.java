@@ -79,17 +79,12 @@ public class OrganizationBranchServiceImp implements OrganizationBranchService {
     @Override
     public Map<String, Object> getOrganizationDetails(Long organizationBranchId, HttpServletRequest request) {
         Map<String,Object> result_map = new LinkedHashMap<>();
-        List<Map<String, Object>> cityList = customRepo.getAllCity();
-        List<Map<String, Object>> statesList = customRepo.getAllStates();
         List<Map<String, Object>> countryList = customRepo.getAllCountry();
         List<Map<String, Object>> allCountryMobileCodeList = customRepo.getAllCountryMobileCode();
-
         if(organizationBranchId != null){
             List<Map<String,Object>> organizationDetailList = organizationRepository.getOrganizationDetails(organizationBranchId);
             result_map.put("organizationList",organizationDetailList);
         }
-        result_map.put("cityList",cityList);
-        result_map.put("statesList",statesList);
         result_map.put("countryList",countryList);
         result_map.put("allCountryMobileCodeList",allCountryMobileCodeList);
         return result_map;

@@ -13,7 +13,7 @@ import java.util.Map;
 public interface DepartmentRepository extends JpaRepository<Department,Long> {
    Department findByName(String name);
 
-    @Query(nativeQuery = true, value = "SELECT dept.id AS departmentId, dept.name AS departmentName, dept.is_active AS isActive FROM organization_department dept WHERE (:fts IS NULL OR :fts = '' OR dept.name LIKE CONCAT('%', :fts, '%'))")
+    @Query(nativeQuery = true, value = "SELECT dept.id AS id, dept.name AS name, dept.is_active AS isActive FROM organization_department dept WHERE (:fts IS NULL OR :fts = '' OR dept.name LIKE CONCAT('%', :fts, '%'))")
     List<Map<String,Object>> getAllDepartment(@Param("fts") String fts);
 
     @Query(nativeQuery = true,value = "SELECT dept.id as value, dept.name as label FROM organization_department dept where dept.is_active = true")

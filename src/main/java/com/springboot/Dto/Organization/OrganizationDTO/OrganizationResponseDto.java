@@ -3,6 +3,8 @@ package com.springboot.Dto.Organization.OrganizationDTO;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @NoArgsConstructor
 @Data
 public class OrganizationResponseDto {
@@ -28,4 +30,5 @@ public class OrganizationResponseDto {
     private String youTubeUrl;
     private String linkedInUrl;
     private String xUrl;
+    private Map<String,Object> referenceDataMap;
 }
