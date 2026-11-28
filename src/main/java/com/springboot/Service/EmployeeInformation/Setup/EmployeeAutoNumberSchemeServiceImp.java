@@ -3,7 +3,6 @@ package com.springboot.Service.EmployeeInformation.Setup;
 import com.springboot.Model.EmployeeInformation.Setup.EmployeeAutoNumber;
 import com.springboot.Repository.CustomRepo.CustomRepo;
 import com.springboot.Repository.EmployeeInformation.Setup.EmployeeAutoNumberSchemeRepository;
-import com.springboot.Repository.Organization.DepartmentRepository;
 import com.springboot.Utility.ApiResponse;
 import com.springboot.Utility.Utilities;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,7 +10,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -64,6 +66,7 @@ public class EmployeeAutoNumberSchemeServiceImp implements EmployeeAutoNumberSch
     public Map<String, Object> getAutoNumberScheme(Map<String, Object> param, HttpServletRequest request) {
         Map<String,Object> result_map = new LinkedHashMap<>();
         try{
+            Long branchId = Utilities.currentBranchId();
             List<Map<String,Object>> data_array = new ArrayList<>();
             Map<String,Object> allFinancialYearList = new LinkedHashMap<>();
             allFinancialYearList.put("label","All");

@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,10 +36,10 @@ public class CommonServiceImp implements CommonService{
     @Override
     public Map<String, Object> getCountry(Map<String, Object> param, HttpServletRequest request) {
         Map<String,Object> resultMap = new LinkedHashMap<>();
-        Long organizationBranchId = 1L;
+        Long organizationBranchId = Utilities.longValue(param.get("organizationBranchId"));
         List<Map<String, Object>> countryDetailList = customRepo.countryDetailList(null);
-        List<Map<String, Object>> allStates = customRepo.getAllStates();
-        List<Map<String, Object>> allCity = customRepo.getAllCity();
+        List<Map<String, Object>> allStates = customRepo.getAllStates(null);
+        List<Map<String, Object>> allCity = customRepo.getAllCity(null);
         OrganizationBranch organizationBranch = organizationBranchRepository.findById(organizationBranchId).orElseThrow(() -> new ResourceNotFoundException("Organization not found."));
         String defaultCountryCode = Utilities.stringValue(organizationBranch.getContactCountryCode());
         String defaultCountryId = Utilities.stringValue(organizationBranch.getCountryId());
@@ -48,6 +49,24 @@ public class CommonServiceImp implements CommonService{
         resultMap.put("allCities",allCity);
         resultMap.put("defaultNationalityId",defaultCountryId);
         resultMap.put("defaultCountryCode",defaultCountryCode);
+        return resultMap;
+    }
+
+    @Override
+    public Map<String, Object> getStates(Long countryId, HttpServletRequest request) {
+        Map<String,Object> resultMap = new HashMap<>();
+        if(countryId == null) throw new ResourceNotFoundException("Country Id not found.");
+        List<Map<String, Object>> allStates = customRepo.getAllStates(" country_id = '"+countryId+"'");
+        resultMap.put("allStates",allStates);
+        return resultMap;
+    }
+
+    @Override
+    public Map<String, Object> getCities(Long stateId, HttpServletRequest request) {
+        Map<String,Object> resultMap = new HashMap<>();
+        if(stateId == null) throw new ResourceNotFoundException("State Id not found.");
+        List<Map<String, Object>> allCities = customRepo.getAllCity("state_id = '"+stateId+"'");
+        resultMap.put("allCities",allCities);
         return resultMap;
     }
 }

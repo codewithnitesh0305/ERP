@@ -1,5 +1,6 @@
 package com.springboot.Security;
 
+import com.springboot.Dto.CurrentUser;
 import com.springboot.Model.User.Users;
 import com.springboot.Repository.User.TokenRepository;
 import io.jsonwebtoken.Claims;
@@ -72,5 +73,28 @@ public class JwtHelper {
         final String username = getUsernameFromToken(token);
         Boolean isLogout = tokenRepository.findByToken(token).map(t -> !t.getIsLogOut()).orElse(false);
         return (username.equals(userDetails.getUsername()) && !isTokenExpired(token)) && isLogout;
+    }
+
+    public Claims getClaimsFromToken(String token) {
+        return Jwts.parser().setSigningKey(SECRET_KEY).parseClaimsJws(token).getBody();
+    }
+
+    public CurrentUser getCurrentUserFromToken(String token) {
+        Claims claims =  getClaimsFromToken(token);
+        return new CurrentUser(
+                getLongClaim(claims, "userId"),
+                getLongClaim(claims, "employeeId"),
+                getLongClaim(claims, "organizationId"),
+                getLongClaim(claims, "branchId"),
+                getLongClaim(claims, "userTypeId"),
+                claims.get("emailId", String.class)
+        );
+    }
+    private Long getLongClaim(Claims claims, String claimName) {
+        Object value = claims.get(claimName);
+        if (value == null) {
+            return null;
+        }
+        return ((Number) value).longValue();
     }
 }

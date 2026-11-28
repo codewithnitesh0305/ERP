@@ -5,6 +5,7 @@ import com.springboot.Dto.Organization.OrganizationDTO.OrganizationResponseDto;
 import com.springboot.Exception.ResourceNotFoundException;
 import com.springboot.Model.Organizations.Organization;
 import com.springboot.Model.Organizations.OrganizationBranch;
+import com.springboot.Repository.CustomRepo.CustomRepo;
 import com.springboot.Repository.Organization.OrganizationBranchRepository;
 import com.springboot.Repository.Organization.OrganizationRepository;
 import com.springboot.Service.Cloudinary.FileManager;
@@ -15,9 +16,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +28,7 @@ public class OrganizationServiceImp implements OrganizationService{
 
     private final OrganizationRepository organizationRepository;
     private final OrganizationBranchRepository organizationBranchRepository;
+    private final CustomRepo customRepo;
 
     @Transactional
     @Override
@@ -33,6 +37,7 @@ public class OrganizationServiceImp implements OrganizationService{
         Boolean isFileChange = organizationRequestDto.getIsChange();
         Boolean isMoreBranch = organizationRequestDto.getIsMoreBranch();
         String currentDateTime = Utilities.getCurrentDateTime();
+        Long currentEmployeeId = Utilities.currentEmployeeId();
         Organization organization = id == null ? new Organization() : organizationRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Organization not found."));
         String organizationLogo = FileManager.uploadFile(organizationRequestDto.getFile());
         if(isFileChange){
@@ -55,7 +60,7 @@ public class OrganizationServiceImp implements OrganizationService{
         organization.setCurrencyId(organizationRequestDto.getCurrencyId());
         organization.setWebSiteUrl(organizationRequestDto.getWebSiteUrl());
 
-        if(!isMoreBranch){
+        if(isMoreBranch){
             OrganizationBranch organizationBranch = id == null ? new OrganizationBranch() : organizationBranchRepository.findByOrganizationIdAndIsActiveTrue(id).orElseThrow(() -> new ResourceNotFoundException("Organization Branch not found."));
             organizationBranch.setName(organizationRequestDto.getName());
             organizationBranch.setOrganizationCode(organizationRequestDto.getCode());
@@ -73,10 +78,10 @@ public class OrganizationServiceImp implements OrganizationService{
             organizationBranch.setCityId(organizationRequestDto.getCityId());
             organizationBranch.setPinCode(organizationRequestDto.getPinCode());
             if(id == null){
-                organizationBranch.setCreatedBy(null);
+                organizationBranch.setCreatedBy(currentEmployeeId);
                 organizationBranch.setCreateOn(currentDateTime);
             }else{
-                organizationBranch.setUpdateBy(null);
+                organizationBranch.setUpdateBy(currentEmployeeId);
                 organizationBranch.setUpdatedOn(currentDateTime);
             }
             organizationBranchRepository.save(organizationBranch);
@@ -106,6 +111,9 @@ public class OrganizationServiceImp implements OrganizationService{
 
     @Override
     public OrganizationResponseDto getOrganizationDetails(Long organizationId, HttpServletRequest request) {
+        Map<String,Object> resultMap = new HashMap<>();
+        List<Map<String, Object>> countryDetailList = customRepo.countryDetailList(null);
+        List<Map<String, Object>> currencyList = customRepo.getCurrency();
         Organization organization = organizationRepository.findById(organizationId).orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
         OrganizationResponseDto organizationResponseDto = new OrganizationResponseDto();
         organizationResponseDto.setId(Utilities.longValue(organization.getId()));
@@ -131,6 +139,10 @@ public class OrganizationServiceImp implements OrganizationService{
         organizationResponseDto.setYouTubeUrl(Utilities.stringValue(organization.getYouTubeUrl()));
         organizationResponseDto.setInstagramUrl(Utilities.stringValue(organization.getInstagramUrl()));
         organizationResponseDto.setXUrl(Utilities.stringValue(organization.getXUrl()));
+
+        resultMap.put("countryList",countryDetailList);
+        resultMap.put("currencyList",currencyList);
+        organizationResponseDto.setReferenceDataMap(resultMap);
         return organizationResponseDto;
     }
 }

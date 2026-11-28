@@ -51,6 +51,9 @@ public class EmployeeAutoNumber {
     @Column(name = "updated_on")
     private String updatedOn;
 
+    @Column(name = "is_deleted")
+    private Boolean isDeleted;
+
     @Column(name = "deleted_by")
     private Long deletedBy;
 

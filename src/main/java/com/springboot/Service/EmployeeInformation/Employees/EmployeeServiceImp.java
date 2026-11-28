@@ -10,20 +10,17 @@ import com.springboot.Model.EmployeeInformation.Setup.EmployeeDocument;
 import com.springboot.Model.Organizations.Salutation;
 import com.springboot.Model.User.Users;
 import com.springboot.Repository.CustomRepo.CustomRepo;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeDocumentSubmissionRepository;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeRepository;
-import com.springboot.Repository.EmployeeInformation.Employees.EmployeeStaticQuery;
+import com.springboot.Repository.EmployeeInformation.Employees.*;
 import com.springboot.Repository.EmployeeInformation.Setup.EmployeeDocumentRepository;
 import com.springboot.Repository.Organization.*;
 import com.springboot.Repository.User.UserRepository;
+import com.springboot.Service.Authentication.CurrentUserService;
 import com.springboot.Service.Cloudinary.FileManager;
 import com.springboot.Service.EmployeeInformation.Setup.EmployeeAutoNumberSchemeService;
 import com.springboot.Utility.ApiResponse;
 import com.springboot.Utility.Utilities;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -41,7 +38,6 @@ public class EmployeeServiceImp implements EmployeeService{
     private final EmployeeRepository employeeRepository;
     private final UserRepository userRepository;
     private final EmployeeDocumentRepository employeeDocumentRepository;
-    private final EmployeeDocumentSubmissionRepository employeeDocumentSubmissionRepository;
     private final FinancialYearRepository financialYearRepository;
     private final CustomRepo customRepo;
     private final SalutationRepository salutationRepository;
@@ -53,20 +49,28 @@ public class EmployeeServiceImp implements EmployeeService{
     private final ReligionRepository religionRepository;
     private final CasteRepository casteRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmployeeExperienceService employeeExperienceService;
+    private final EmployeeQualificationService employeeQualificationService;
+    private final EmployeeDocumentSubmissionService employeeDocumentSubmissionService;
+    private final EmployeeQualificationRepo employeeQualificationRepo;
+    private final EmployeeExperienceRepo employeeExperienceRepo;
 
     @Override
     @Transactional
     public ResponseEntity<?> saveUpdateEmployee(EmployeeDto dto, HttpServletRequest request) {
         try {
             Long id = dto.getId();
-            String employeeContactCode = dto.getContactNoCountryCode();
-            String fatherContactCode = dto.getFatherContactNoCountryCode();
-            String motherContactCode = dto.getMotherContactNoCountryCode();
-            String spouseContactCode = dto.getSpouseContactNoCountryCode();
-            Long departmentId = dto.getDepartmentId();
-            Boolean isEmployeeProfileImageChange = dto.getIsChange();
-            Long financialYearId = dto.getFinancialYearId();
+            String employeeContactCode = Utilities.stringNullValue(dto.getContactNoCountryCode());
+            String fatherContactCode = Utilities.stringNullValue(dto.getFatherContactNoCountryCode());
+            String motherContactCode = Utilities.stringNullValue(dto.getMotherContactNoCountryCode());
+            String spouseContactCode = Utilities.stringNullValue(dto.getSpouseContactNoCountryCode());
+            Long departmentId = Utilities.longValue(dto.getDepartmentId());
+            Boolean isEmployeeProfileImageChange = Utilities.booleanValue(dto.getIsChange());
+            Long financialYearId = Utilities.longValue(dto.getFinancialYearId());
             String employeeCode = Utilities.stringValue(dto.getEmployeeCode());
+            Long currentEmployeeId = Utilities.currentEmployeeId();
+            String currentDateTime = Utilities.getCurrentDateTime();
+            Long branchId = Utilities.currentBranchId();
 
             if (employeeContactCode != null && !employeeContactCode.isEmpty()) {
                 Integer lengthByContactCode = customRepo.getContactNoLengthByContactCode(employeeContactCode);
@@ -92,20 +96,19 @@ public class EmployeeServiceImp implements EmployeeService{
                     return ApiResponse.apiValidation("Spouse Contact No. should be " + lengthByContactCode + " digits.");
                 }
             }
-            boolean isContactNoExist = employeeRepository.existsByContactNoAndIdNot(dto.getContactNo(), id);
-            if(isContactNoExist) return ApiResponse.apiValidation("Contact No. already exist.");
+            Long isContactNoExist = employeeRepository.existByContactNo(dto.getContactNo(),id);
+            if(isContactNoExist > 0) return ApiResponse.apiValidation("Contact No. already exist.");
 
-            boolean isEmailExist = employeeRepository.existsByEmailIdAndIdNot(dto.getEmailId(), id);
-            if(isEmailExist) return ApiResponse.apiValidation("Email Id already exist.");
+            Long isEmailExist = employeeRepository.existsByEmailId(dto.getEmailId(),id);
+            if(isEmailExist > 0) return ApiResponse.apiValidation("Email ID already exist.");
 
             if (!Objects.equals(dto.getAccountNo(), dto.getReEnterAccountNo())) return ApiResponse.apiValidation("Account No. and Re-enter Account No. should match.");
             Employees employees = id == null ? new Employees() : employeeRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Employee not found."));
             if(employeeCode.isBlank()) employeeCode = employeeAutoNumberSchemeService.generateEmployeeAutoNumber(financialYearId, departmentId);
 
-            Map<String,MultipartFile> employeeImageMap = dto.getFileMap();
-            if(employeeImageMap != null){
-                MultipartFile employeeImage = employeeImageMap.getOrDefault("employeeProfileImage",null);
-                String employeeProfileImage = FileManager.uploadFile(employeeImage);
+            MultipartFile employeeProfileImage1 = dto.getEmployeeProfileImage();
+            if(employeeProfileImage1 != null){
+                String employeeProfileImage = FileManager.uploadFile(employeeProfileImage1);
                 if(isEmployeeProfileImageChange){
                     String existingProfileImage = employees.getEmployeeProfileImage();
                     if(existingProfileImage != null && !existingProfileImage.isEmpty()){
@@ -119,27 +122,33 @@ public class EmployeeServiceImp implements EmployeeService{
                     }
                 }
             }
-            employees = setEmployeesData(employees,dto,employeeCode,request);
+            employees = setEmployeesData(employees,dto,branchId,employeeCode,currentEmployeeId,currentDateTime);
             Long employeeId = employeeRepository.save(employees).getId();
-            processedDocument(dto, employeeId, request);
-            if (id == null) {
-                Users user = new Users();
-                user.setEmailId(dto.getEmailId());
-                user.setEmployeeId(employeeId);
-                user.setPassword(passwordEncoder.encode("Employee@123"));
-                user.setCreatedBy(null);
-                user.setCreatedOn(Utilities.getCurrentDateTime());
-                userRepository.save(user);
-            }
+            employeeDocumentSubmissionService.saveUpdateDocumentDetails(dto, employeeId,currentEmployeeId,currentDateTime);
+            employeeQualificationService.saveUpdateQualificationDetails(dto.getEmployeeQualificationList(),dto.getDeletedEmployeeQualificationIds(),employeeId,currentEmployeeId,currentDateTime);
+            employeeExperienceService.saveUpdateExperienceDetails(dto.getEmployeeExperienceList(),dto.getDeletedEmployeeExperienceIds(),employeeId,currentEmployeeId,currentDateTime);
+            saveUpdateUser(dto, employeeId,currentEmployeeId,currentDateTime);
             return ApiResponse.apiSuccess();
         } catch (Exception ex) {
             throw new RuntimeException("Something went wrong " + ex.getMessage());
         }
     }
 
-    public Employees setEmployeesData(Employees employees,EmployeeDto dto,String employeeCode,HttpServletRequest request) throws IOException {
+    private void saveUpdateUser(EmployeeDto dto, Long employeeId,Long currentEmployeeId,String currentDateTime) {
+        String emailId = dto.getEmailId();
+        Users users = emailId == null ? new Users() : userRepository.findByEmailId(dto.getEmailId()).orElseThrow(() -> new ResourceNotFoundException("User id not found."));
+        users.setEmailId(Utilities.stringNullValue(dto.getEmailId()));
+        users.setEmployeeId(employeeId);
+        if(users.getId() == null) users.setPassword(passwordEncoder.encode("Employee@123"));
+        users.setCreatedBy(currentEmployeeId);
+        users.setCreatedOn(currentDateTime);
+        userRepository.save(users);
+    }
+
+    public Employees setEmployeesData(Employees employees,EmployeeDto dto,Long branchId,String employeeCode,Long currentEmployeeId,String currentDateTime) throws IOException {
         // Basic Details
         Long id = dto.getId();
+        employees.setBranchId(branchId);
         employees.setEmployeeCode(employeeCode);
         employees.setFinancialYearId(Utilities.longValue(dto.getFinancialYearId()));
         employees.setSalutationId(Utilities.longValue(dto.getSalutationId()));
@@ -222,126 +231,52 @@ public class EmployeeServiceImp implements EmployeeService{
         employees.setBankName(Utilities.stringNullValue(dto.getBankName()));
         employees.setBranch(Utilities.stringNullValue(dto.getBranch()));
         if(id == null){
-            employees.setCreatedBy(Utilities.currentEmployeeId());
-            employees.setCreatedOn(Utilities.getCurrentDateTime());
+            employees.setCreatedBy(currentEmployeeId);
+            employees.setCreatedOn(currentDateTime);
         }else{
-            employees.setUpdatedBy(Utilities.currentEmployeeId());
-            employees.setUpdatedOn(Utilities.getCurrentDateTime());
+            employees.setUpdatedBy(currentEmployeeId);
+            employees.setUpdatedOn(currentDateTime);
         }
         return employees;
     }
 
-    public void processedDocument(EmployeeDto dto, Long employeeId, HttpServletRequest request) throws IOException {
-        Long departmentId = dto.getDepartmentId();
-        String createdOn = Utilities.getCurrentDateTime();
-        List<DocumentSubmissionDto> documentMapList = dto.getDocumentSubmissionList();
-        Map<Long, Boolean> employeeDocumentMap = new HashMap<>();
-        List<EmployeeDocument> employeeDocumentList = employeeDocumentRepository.findByDepartmentId(departmentId);
-        if (Utilities.isCollectionNotEmpty(employeeDocumentList)) {
-            for (EmployeeDocument employeeDocument : employeeDocumentList) {
-                employeeDocumentMap.put(employeeDocument.getId(), employeeDocument.getIsMandatory());
-            }
-        }
-        Map<Long, EmployeeDocumentSubmission> existingEmployeeDocumentMap = new LinkedHashMap<>();
-        if (employeeId != null) {
-            List<EmployeeDocumentSubmission> existingEmployeeDocument = employeeDocumentSubmissionRepository.findByEmployeeId(employeeId);
-            if (Utilities.isCollectionNotEmpty(existingEmployeeDocument)) {
-                for (EmployeeDocumentSubmission documentSubmission : existingEmployeeDocument) {
-                    existingEmployeeDocumentMap.put(documentSubmission.getId(), documentSubmission);
-                }
-            }
-        }
-
-        List<EmployeeDocumentSubmission> documentSubmissionList = new ArrayList<>();
-        if (Utilities.isCollectionNotEmpty(documentMapList)) {
-            for (DocumentSubmissionDto documentSubmissionDto : documentMapList) {
-                Long id = Utilities.longValue(documentSubmissionDto.getId());
-                Long documentId = Utilities.longValue(documentSubmissionDto.getDocumentId());
-                String documentName = Utilities.stringValue(documentSubmissionDto.getDocumentName());
-                String expiryDate = Utilities.getUSDateFromIndianDate(Utilities.stringValue(documentSubmissionDto.getExpiryDate()));
-                String submissionDate = Utilities.getUSDateFromIndianDate(Utilities.stringValue(documentSubmissionDto.getSubmissionDate()));
-                String fileName = Utilities.stringValue(documentSubmissionDto.getFileName());
-                String documentNumber = Utilities.stringValue(documentSubmissionDto.getDocumentNumber());
-                Boolean isFileChange = Utilities.booleanValue(documentSubmissionDto.getIsFileChange());
-                Boolean isDocumentMandatory = employeeDocumentMap.get(documentId);
-                if (Boolean.TRUE.equals(isDocumentMandatory) && (documentNumber.isEmpty() || expiryDate.isEmpty() && submissionDate.isEmpty())) {
-                    throw new ValidationException(documentName + " details is mandatory");
-                }
-                EmployeeDocumentSubmission employeeDocumentSubmission;
-                Map<String, MultipartFile> multipartFileMap = dto.getFileMap();
-                MultipartFile multipartPart = multipartFileMap.getOrDefault(fileName,null);
-                if (multipartPart != null && existingEmployeeDocumentMap.containsKey(id)) {
-                    employeeDocumentSubmission = existingEmployeeDocumentMap.get(id);
-                    if (Boolean.TRUE.equals(isFileChange)) {
-                        String documentJson = FileManager.uploadFile(multipartPart);
-                        if (documentJson != null && !documentJson.isEmpty()) {
-                            String oldDocument = employeeDocumentSubmission.getDocumentUrl();
-                            if (oldDocument != null && !oldDocument.isEmpty()) {
-                                FileManager.deleteFile(oldDocument);
-                            }
-                            employeeDocumentSubmission.setDocumentUrl(documentJson);
-                        } else {
-                            employeeDocumentSubmission.setDocumentUrl(null);
-                        }
-                        employeeDocumentSubmission.setUpdatedBy(null);
-                        employeeDocumentSubmission.setUpdatedOn(Utilities.getCurrentDateTime());
-                    }
-                } else {
-                    employeeDocumentSubmission = new EmployeeDocumentSubmission();
-                    String documentJson = FileManager.uploadFile(multipartPart);
-                    employeeDocumentSubmission.setDocumentUrl(documentJson);
-                    employeeDocumentSubmission.setDepartmentId(departmentId);
-                    employeeDocumentSubmission.setDocumentId(documentId);
-                    employeeDocumentSubmission.setEmployeeId(employeeId);
-                    employeeDocumentSubmission.setCreatedBy(null);
-                    employeeDocumentSubmission.setCreatedOn(createdOn);
-                }
-                employeeDocumentSubmission.setDocumentNo(documentNumber);
-                employeeDocumentSubmission.setDocumentExpiryDate(expiryDate);
-                employeeDocumentSubmission.setSubmissionDate(submissionDate);
-                documentSubmissionList.add(employeeDocumentSubmission);
-            }
-        }
-        if (!documentSubmissionList.isEmpty()) employeeDocumentSubmissionRepository.saveAll(documentSubmissionList);
-    }
 
     @Override
     public Map<String, Object> getAllEmployees(Map<String, Object> param, HttpServletRequest request) {
         Map<String,Object> result_map = new LinkedHashMap<>();
         try{
+            Integer pageNo = Utilities.getPageNo(request);
             Long employeeTypeId = Utilities.longValue(param.get("employeeTypeId"));
             Long departmentId = Utilities.longValue(param.get("departmentId"));
             Long designationId = Utilities.longValue(param.get("designationId"));
             Long genderId = Utilities.longValue(param.get("genderId"));
             Long financialYearId = Utilities.longValue(param.get("financialYearId"));
+            Long branchId = Utilities.currentBranchId();
 
             if(financialYearId == null){
                 financialYearId = financialYearRepository.findIdByIsActiveTrue();
             }
-            StringBuilder filter = new StringBuilder("(emp.releasing_date IS NULL OR emp.releasing_date > CURRENT_DATE())");
+            StringBuilder filter = new StringBuilder("(emp.releasing_date IS NULL OR emp.releasing_date <= CURRENT_DATE())").append(" and emp.branch_id = '").append(branchId).append("' ");
             if(employeeTypeId != null){
                 filter.append(" and emp.employee_type_id = ").append(employeeTypeId);
             }
             if(financialYearId != null){
-                if(!filter.isEmpty()) filter.append(" and ");
-                filter.append(" emp.financial_year_id = ").append(financialYearId);
+                filter.append(" and emp.financial_year_id = ").append(financialYearId);
             }
             if(departmentId != null){
-                if(!filter.isEmpty()) filter.append(" and ");
-                filter.append(" emp.department_id = ").append(departmentId);
+                filter.append(" and emp.department_id = ").append(departmentId);
             }
             if(designationId != null){
-                if(!filter.isEmpty()) filter.append(" and ");
-                filter.append(" emp.designation_id = ").append(designationId);
+                filter.append(" and emp.designation_id = ").append(designationId);
             }
             if(genderId != null){
-                if(!filter.isEmpty()) filter.append(" and ");
-                filter.append(" emp.gender_id = ").append(genderId);
+                filter.append(" and emp.gender_id = ").append(genderId);
             }
 
             Map<Long,String> salutationMap = salutationRepository.getActiveSalutationList().stream().collect(Collectors.toMap(sal -> Utilities.longValue(sal.get("value")), sal -> Utilities.stringValue(sal.get("label"))));
             List<Map<String,Object>> employeeList = new ArrayList<>();
-            List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_DATA_QUERY, filter.toString(), null, "emp.created_on desc");
+            Long totalCount = Utilities.longValue(customRepo.customSingleValue(EmployeeStaticQuery.EMPLOYEE_DATA_COUNT_QUERY, filter.toString(), null));
+            List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_DATA_QUERY, filter.toString(), null, "emp.created_on desc",pageNo);
             if(Utilities.isCollectionNotEmpty(employeeMapList)){
                 for(Map<String,Object> employeeMap : employeeMapList){
                     Long id = Utilities.longValue(employeeMap.get("id"));
@@ -374,6 +309,7 @@ public class EmployeeServiceImp implements EmployeeService{
                 }
             }
             result_map.put("employees",employeeList);
+            Utilities.pagination(result_map,request,totalCount);
         }catch (Exception ex){
             throw new RuntimeException("Something went wrong: "+ ex.getMessage());
         }
@@ -385,8 +321,13 @@ public class EmployeeServiceImp implements EmployeeService{
         Map<String,Object> result_map = new LinkedHashMap<>();
         try{
             if(id == null) throw new ValidationException("Employee not found.");
-            List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_DATA_QUERY, "emp.id = "+ id, null, "emp.created_on desc");
+            Long branchId = Utilities.currentBranchId();
+            List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_DATA_QUERY, "emp.id = "+ id, null, "emp.created_on desc",null);
+            List<Map<String, Object>> employeeQualificationList = employeeQualificationRepo.findByEmployeeIdAndBranchId(id, branchId);
+            List<Map<String, Object>> employeeExperienceList = employeeExperienceRepo.findByEmployeeIdAndBranchId(id, branchId);
             result_map.put("employee",employeeMapList);
+            result_map.put("employeeQualificationList",employeeQualificationList);
+            result_map.put("employeeExperienceList",employeeExperienceList);
             return result_map;
         }catch (Exception ex){
             throw new RuntimeException("Something went wrong: "+ ex.getMessage());
@@ -398,9 +339,10 @@ public class EmployeeServiceImp implements EmployeeService{
         if (id == null) {
             throw new RuntimeException("Kindly select at least one employee.");
         }
+        Long branchId = Utilities.currentBranchId();
         Map<String, Object> employeePreviewMap = new LinkedHashMap<>();
         Map<Long, String> salutationMap = salutationRepository.findAll().stream().collect(Collectors.toMap(Salutation::getId, Salutation::getName));
-        List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_PREVIEW_QUERY, "emp.id = " + id, null, "emp.created_on desc");
+        List<Map<String, Object>> employeeMapList = customRepo.customizeDataList(EmployeeStaticQuery.EMPLOYEE_PREVIEW_QUERY, "emp.id = " + id, null, "emp.created_on desc",null);
         if (Utilities.isCollectionNotEmpty(employeeMapList)) {
             Map<String, Object> employeeMap = employeeMapList.get(0);
             employeePreviewMap.put("id", Utilities.longValue(employeeMap.get("id")));
@@ -482,6 +424,11 @@ public class EmployeeServiceImp implements EmployeeService{
             employeePreviewMap.put("correspondingState",Utilities.stringValue(employeeMap.get("correspondingState")));
             employeePreviewMap.put("correspondingCity",Utilities.stringValue(employeeMap.get("correspondingCity")));
             employeePreviewMap.put("correspondingPinCode",Utilities.stringValue(employeeMap.get("correspondingPinCode")));
+
+            List<Map<String, Object>> employeeQualificationList = employeeQualificationRepo.findByEmployeeIdAndBranchId(id, branchId);
+            List<Map<String, Object>> employeeExperienceList = employeeExperienceRepo.findByEmployeeIdAndBranchId(id, branchId);
+            employeePreviewMap.put("employeeQualificationList",employeeQualificationList);
+            employeePreviewMap.put("employeeExperienceList",employeeExperienceList);
         }
 
         return employeePreviewMap;
@@ -538,13 +485,14 @@ public class EmployeeServiceImp implements EmployeeService{
     public Map<String, Object> resignEmployeeList(Map<String, Object> param, HttpServletRequest request) {
         String fts = Utilities.stringValue(param.get("fts"));
         Long currentBranchId = Utilities.currentBranchId();
-        StringBuilder filter = new StringBuilder();
-
+        Integer pageNo = Utilities.getPageNo(request);
+        String filter = "emp.branch_id = '" + currentBranchId + "' and (emp.emp.resign_date is not null and emp.emp.resign_date < CURATE()";
         Map<String,Object> resultMap = new LinkedHashMap<>();
         List<Map<String,Object>> resignEmployeeList = new ArrayList<>();
         Map<String, Object> departmentMap = customRepo.getAllDepartment();
         Map<String, Object> designationMap = customRepo.getAllDesignation();
-        List<Map<String, Object>> inActiveEmployeeList = customRepo.customizeDataList(EmployeeStaticQuery.INACTIVE_EMPLOYEE_QUERY, filter.toString(), null, "emp.resign_date desc");
+        Long totalCount = Utilities.longValue(customRepo.customSingleValue(EmployeeStaticQuery.INACTIVE_EMPLOYEE_COUNT_QUERY, filter, null));
+        List<Map<String, Object>> inActiveEmployeeList = customRepo.customizeDataList(EmployeeStaticQuery.INACTIVE_EMPLOYEE_QUERY,filter, null, "emp.resign_date desc",pageNo);
         if(Utilities.isCollectionNotEmpty(inActiveEmployeeList)){
             for(Map<String,Object> inActiveEmployeeMap : inActiveEmployeeList){
                 Map<String,Object> dataMap = new LinkedHashMap<>();
@@ -560,6 +508,7 @@ public class EmployeeServiceImp implements EmployeeService{
             }
         }
         resultMap.put("resignEmployeeList",resignEmployeeList);
+        Utilities.pagination(resultMap,request,totalCount);
         return resultMap;
     }
 }
